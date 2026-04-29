@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="cal-clip">
+      <rect x="162" y="210" width="700" height="624" rx="56"/>
+    </clipPath>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="10" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- App background -->
+  <rect width="1024" height="1024" rx="224" fill="#0F0F0F"/>
+
+  <!-- Calendar drop shadow -->
+  <rect x="172" y="224" width="700" height="624" rx="56" fill="#7C6FE0" opacity="0.10"/>
+
+  <!-- Binding rings (behind calendar) -->
+  <rect x="310" y="144" width="68" height="140" rx="34" fill="#5B50C4"/>
+  <rect x="646" y="144" width="68" height="140" rx="34" fill="#5B50C4"/>
+
+  <!-- Ring shine -->
+  <rect x="320" y="144" width="28" height="140" rx="14" fill="#8F84EC" opacity="0.6"/>
+  <rect x="656" y="144" width="28" height="140" rx="14" fill="#8F84EC" opacity="0.6"/>
+
+  <!-- Calendar body -->
+  <rect x="162" y="210" width="700" height="624" rx="56" fill="#1C1C1E"/>
+
+  <!-- Purple header (clipped to calendar shape) -->
+  <rect x="162" y="210" width="700" height="200" fill="#7C6FE0" clip-path="url(#cal-clip)"/>
+
+  <!-- Header highlight (subtle top shine) -->
+  <rect x="162" y="210" width="700" height="60" fill="white" opacity="0.07" clip-path="url(#cal-clip)"/>
+
+  <!-- Month label pill -->
+  <rect x="218" y="262" width="256" height="44" rx="22" fill="white" opacity="0.92"/>
+
+  <!-- Sub-label pill -->
+  <rect x="218" y="326" width="164" height="28" rx="14" fill="white" opacity="0.38"/>
+
+  <!-- Header / grid separator -->
+  <rect x="196" y="468" width="632" height="1.5" fill="#3A3A3C"/>
+
+  <!-- Day-of-week dots (Mon–Fri dark, Sat–Sun tinted) -->
+  <circle cx="253" cy="438" r="13" fill="#48484A"/>
+  <circle cx="339" cy="438" r="13" fill="#48484A"/>
+  <circle cx="425" cy="438" r="13" fill="#48484A"/>
+  <circle cx="511" cy="438" r="13" fill="#48484A"/>
+  <circle cx="597" cy="438" r="13" fill="#48484A"/>
+  <circle cx="683" cy="438" r="13" fill="#FF6B6B" opacity="0.65"/>
+  <circle cx="769" cy="438" r="13" fill="#FF6B6B" opacity="0.65"/>
+
+  <!-- Row 1 -->
+  <circle cx="253" cy="516" r="27" fill="#2C2C2E"/>
+  <circle cx="339" cy="516" r="27" fill="#2C2C2E"/>
+  <circle cx="425" cy="516" r="27" fill="#2C2C2E"/>
+  <circle cx="511" cy="516" r="27" fill="#2C2C2E"/>
+  <circle cx="597" cy="516" r="27" fill="#2C2C2E"/>
+  <circle cx="683" cy="516" r="27" fill="#3A2020"/>
+  <circle cx="769" cy="516" r="27" fill="#3A2020"/>
+  <!-- event dot on row 1, col 1 (anniversary rose) -->
+  <circle cx="253" cy="551" r="7" fill="#E07C7C"/>
+
+  <!-- Row 2 — today on col 3 -->
+  <circle cx="253" cy="602" r="27" fill="#2C2C2E"/>
+  <circle cx="339" cy="602" r="27" fill="#2C2C2E"/>
+  <!-- today glow -->
+  <circle cx="425" cy="602" r="40" fill="#7C6FE0" opacity="0.22" filter="url(#glow)"/>
+  <!-- today circle -->
+  <circle cx="425" cy="602" r="30" fill="#7C6FE0"/>
+  <circle cx="511" cy="602" r="27" fill="#2C2C2E"/>
+  <circle cx="597" cy="602" r="27" fill="#2C2C2E"/>
+  <circle cx="683" cy="602" r="27" fill="#3A2020"/>
+  <circle cx="769" cy="602" r="27" fill="#3A2020"/>
+  <!-- event dot on row 2, col 5 (birthday blue) -->
+  <circle cx="597" cy="637" r="7" fill="#7CB8E0"/>
+
+  <!-- Row 3 -->
+  <circle cx="253" cy="688" r="27" fill="#2C2C2E"/>
+  <circle cx="339" cy="688" r="27" fill="#2C2C2E"/>
+  <circle cx="425" cy="688" r="27" fill="#2C2C2E"/>
+  <circle cx="511" cy="688" r="27" fill="#2C2C2E"/>
+  <circle cx="597" cy="688" r="27" fill="#2C2C2E"/>
+  <circle cx="683" cy="688" r="27" fill="#3A2020"/>
+  <circle cx="769" cy="688" r="27" fill="#3A2020"/>
+
+  <!-- Row 4 (partial — first 4 days) -->
+  <circle cx="253" cy="774" r="27" fill="#2C2C2E"/>
+  <circle cx="339" cy="774" r="27" fill="#2C2C2E"/>
+  <circle cx="425" cy="774" r="27" fill="#2C2C2E"/>
+  <circle cx="511" cy="774" r="27" fill="#2C2C2E"/>
+</svg>
