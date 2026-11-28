@@ -1,7 +1,7 @@
 import { Alert } from "react-native";
 import { getCategory } from "../constants/categories";
 import { deleteEvent } from "../db";
-import { cancelEventNotification, ordinal } from "../notifications";
+import { ordinal, syncReminders } from "../notifications";
 import { CalendarEvent } from "../types";
 
 export function getYearCount(
@@ -33,7 +33,7 @@ export function confirmDelete(id: number, onDeleted: () => void): void {
       style: "destructive",
       onPress: () => {
         deleteEvent(id);
-        cancelEventNotification(id).catch(() => {});
+        syncReminders().catch(() => {});
         onDeleted();
       },
     },

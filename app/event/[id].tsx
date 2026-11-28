@@ -12,13 +12,8 @@ import {
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  insertEvent,
-  updateEvent,
-  getEventById,
-  getNotifyTime,
-} from "../../db";
-import { EventCategory, CalendarEvent } from "../../types";
+import { insertEvent, updateEvent, getEventById } from "../../db";
+import { EventCategory } from "../../types";
 import { CATEGORIES } from "../../constants/categories";
 import {
   fonts,
@@ -27,7 +22,7 @@ import {
   useStyles,
   useTheme,
 } from "../../constants/theme";
-import { scheduleEventNotification } from "../../notifications";
+import { syncReminders } from "../../notifications";
 import { parseDateStr, parseStartYear } from "../../utils/date";
 import { confirmDelete } from "../../utils/events";
 
@@ -65,56 +60,22 @@ export default function EventScreen() {
     }
   }, [id]);
 
-  async function handleSave() {
+  function handleSave() {
     if (!title.trim()) {
       Alert.alert("Title required", "Please enter a title for this event.");
       return;
     }
-    const sy = parseStartYear(startYear);
-    const { hour, minute } = getNotifyTime();
-    if (isNew) {
-      const newId = insertEvent(
-        title.trim(),
-        date,
-        category,
-        note.trim() || null,
-        recurring,
-        sy,
-      );
-      const event: CalendarEvent = {
-        id: newId,
-        title: title.trim(),
-        date,
-        category,
-        note: note.trim() || null,
-        recurring: recurring ? 1 : 0,
-        startYear: sy,
-        createdAt: "",
-      };
-      scheduleEventNotification(event, hour, minute).catch(() => {});
-    } else {
-      const numId = Number(id);
-      updateEvent(
-        numId,
-        title.trim(),
-        date,
-        category,
-        note.trim() || null,
-        recurring,
-        sy,
-      );
-      const event: CalendarEvent = {
-        id: numId,
-        title: title.trim(),
-        date,
-        category,
-        note: note.trim() || null,
-        recurring: recurring ? 1 : 0,
-        startYear: sy,
-        createdAt: "",
-      };
-      scheduleEventNotification(event, hour, minute).catch(() => {});
-    }
+    const fields = [
+      title.trim(),
+      date,
+      category,
+      note.trim() || null,
+      recurring,
+      parseStartYear(startYear),
+    ] as const;
+    if (isNew) insertEvent(...fields);
+    else updateEvent(Number(id), ...fields);
+    syncReminders().catch(() => {});
     router.back();
   }
 

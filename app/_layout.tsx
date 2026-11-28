@@ -16,6 +16,7 @@ import { fonts, useTheme } from "../constants/theme";
 import {
   requestNotificationPermissions,
   setupAndroidChannel,
+  syncReminders,
 } from "../notifications";
 
 // Runs before the first render so screens can query right away
@@ -38,6 +39,7 @@ export default function RootLayout() {
   useEffect(() => {
     setupAndroidChannel();
     requestNotificationPermissions();
+    syncReminders().catch(() => {});
   }, []);
 
   useEffect(() => {

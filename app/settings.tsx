@@ -20,11 +20,10 @@ import {
   importEventsFromCSV,
   getNotifyTime,
   setNotifyTime,
-  getAllEvents,
   getAppearance,
   setAppearance,
 } from "../db";
-import { rescheduleAllNotifications } from "../notifications";
+import { syncReminders } from "../notifications";
 import { Appearance } from "../types";
 import { fonts, Palette, useStyles, useTheme } from "../constants/theme";
 import { Segmented } from "../components/Segmented";
@@ -85,7 +84,14 @@ export default function SettingsScreen() {
     setNotifyHour(hour);
     setNotifyMinute(minute);
     setNotifyTime(hour, minute);
-    await rescheduleAllNotifications(getAllEvents(), hour, minute);
+    try {
+      await syncReminders();
+    } catch {
+      Alert.alert(
+        "Reminders not updated",
+        "Some reminders could not be scheduled.",
+      );
+    }
   }
 
   async function handleExportJSON() {
@@ -128,11 +134,7 @@ export default function SettingsScreen() {
       let warning = "";
       if (imported > 0) {
         try {
-          await rescheduleAllNotifications(
-            getAllEvents(),
-            notifyHour,
-            notifyMinute,
-          );
+          await syncReminders();
         } catch {
           warning = " Some reminders could not be scheduled.";
         }

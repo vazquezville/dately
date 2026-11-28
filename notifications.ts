@@ -1,6 +1,11 @@
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
+import { getAllEvents, getNotifyTime } from "./db";
 import { CalendarEvent } from "./types";
+
+// Android allows 500 alarms per app, this leaves some margin
+const MAX_REMINDERS = 450;
+const YEARS_AHEAD = 10;
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -29,102 +34,120 @@ export function setupAndroidChannel(): void {
   }
 }
 
-export async function scheduleEventNotification(
+type Reminder = {
+  // Next time it fires, used to keep the soonest ones
+  next: Date;
+  request: Notifications.NotificationRequestInput;
+};
+
+function getEventReminders(
   event: CalendarEvent,
   hour: number,
   minute: number,
-): Promise<void> {
-  await cancelEventNotification(event.id);
-
+  now: Date,
+): Reminder[] {
   const [year, month, day] = event.date.split("-").map(Number);
-  const now = new Date();
-
+  const on = (y: number) => new Date(y, month - 1, day, hour, minute, 0);
   const androidChannel =
     Platform.OS === "android" ? { channelId: "dately-events" } : {};
 
-  if (event.recurring === 1 && event.startYear != null) {
-    // Schedule individual DATE triggers for each of the next 10 years, so we can bake the correct ordinal into each notification body
-    const currentYear = now.getFullYear();
-    for (let i = 0; i < 10; i++) {
-      const fireYear = currentYear + i;
-      const count = fireYear - event.startYear;
-      if (count <= 0) continue;
-      const fireDate = new Date(fireYear, month - 1, day, hour, minute, 0);
-      if (fireDate <= now) continue;
-      await Notifications.scheduleNotificationAsync({
-        identifier: `event-${event.id}-${fireYear}`,
-        content: {
-          title: event.title,
-          body: buildBody(event, count),
-          sound: true,
-          ...androidChannel,
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DATE,
-          date: fireDate,
-        },
-      });
-    }
-  } else if (event.recurring === 1) {
-    // No start_year — use repeating YEARLY trigger with static body
-    await Notifications.scheduleNotificationAsync({
-      identifier: `event-${event.id}`,
+  const reminder = (
+    identifier: string,
+    next: Date,
+    count: number | null,
+    trigger: Notifications.NotificationTriggerInput = {
+      type: Notifications.SchedulableTriggerInputTypes.DATE,
+      date: next,
+    },
+  ): Reminder => ({
+    next,
+    request: {
+      identifier,
       content: {
         title: event.title,
-        body: event.note?.trim() || categoryLabel(event.category),
+        body:
+          count != null && count > 0
+            ? buildBody(event, count)
+            : event.note?.trim() || categoryLabel(event.category),
         sound: true,
         ...androidChannel,
       },
-      trigger: {
+      trigger,
+    },
+  });
+
+  // Invalid dates never compare as future, so they are left out
+  if (event.recurring !== 1) {
+    const date = on(year);
+    if (!(date > now)) return [];
+    const count = event.startYear != null ? year - event.startYear : null;
+    return [reminder(`event-${event.id}`, date, count)];
+  }
+
+  if (event.startYear == null) {
+    // One repeating alarm covers every year
+    const thisYear = on(now.getFullYear());
+    const next = thisYear > now ? thisYear : on(now.getFullYear() + 1);
+    if (!(next > now)) return [];
+    return [
+      reminder(`event-${event.id}`, next, null, {
         type: Notifications.SchedulableTriggerInputTypes.YEARLY,
         // Expo months are 0-11
         month: month - 1,
         day,
         hour,
         minute,
-      },
-    });
-  } else {
-    // Non-recurring single DATE trigger
-    const fireDate = new Date(year, month - 1, day, hour, minute, 0);
-    if (fireDate <= now) return;
-    const count = event.startYear != null ? year - event.startYear : null;
-    const body =
-      count != null && count > 0
-        ? buildBody(event, count)
-        : event.note?.trim() || categoryLabel(event.category);
-    await Notifications.scheduleNotificationAsync({
-      identifier: `event-${event.id}`,
-      content: { title: event.title, body, sound: true, ...androidChannel },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DATE,
-        date: fireDate,
-      },
-    });
+      }),
+    ];
   }
+
+  // One alarm per year so each body carries the right ordinal
+  const reminders: Reminder[] = [];
+  for (let i = 0; i < YEARS_AHEAD; i++) {
+    const fireYear = now.getFullYear() + i;
+    const count = fireYear - event.startYear;
+    const date = on(fireYear);
+    if (count > 0 && date > now) {
+      reminders.push(reminder(`event-${event.id}-${fireYear}`, date, count));
+    }
+  }
+  return reminders;
 }
 
-export async function cancelEventNotification(id: number): Promise<void> {
-  await Notifications.cancelScheduledNotificationAsync(`event-${id}`).catch(
-    () => {},
-  );
-  const currentYear = new Date().getFullYear();
-  for (let i = -1; i < 11; i++) {
-    await Notifications.cancelScheduledNotificationAsync(
-      `event-${id}-${currentYear + i}`,
-    ).catch(() => {});
-  }
-}
+async function replaceReminders(): Promise<void> {
+  const { hour, minute } = getNotifyTime();
+  const now = new Date();
+  const wanted = getAllEvents()
+    .flatMap((event) => getEventReminders(event, hour, minute, now))
+    .sort((a, b) => a.next.getTime() - b.next.getTime())
+    .slice(0, MAX_REMINDERS);
+  const wantedIds = new Set(wanted.map((r) => r.request.identifier));
 
-export async function rescheduleAllNotifications(
-  events: CalendarEvent[],
-  hour: number,
-  minute: number,
-): Promise<void> {
-  await Notifications.cancelAllScheduledNotificationsAsync();
+  // Cancel leftovers first so the total never goes over the limit
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
   await Promise.all(
-    events.map((e) => scheduleEventNotification(e, hour, minute)),
+    scheduled
+      .filter((s) => !wantedIds.has(s.identifier))
+      .map((s) => Notifications.cancelScheduledNotificationAsync(s.identifier)),
   );
+
+  // Scheduling an existing identifier replaces it
+  let failed = 0;
+  await Promise.all(
+    wanted.map((r) =>
+      Notifications.scheduleNotificationAsync(r.request).catch(() => failed++),
+    ),
+  );
+  if (failed > 0) throw new Error(`${failed} reminders could not be scheduled`);
+}
+
+let queue: Promise<unknown> = Promise.resolve();
+
+// Syncs run one after another so quick changes never overlap
+export function syncReminders(): Promise<void> {
+  const run = queue.then(replaceReminders);
+  queue = run.catch(() => {});
+  return run;
 }
 
 export function ordinal(n: number): string {
