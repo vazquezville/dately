@@ -1,5 +1,7 @@
 export type EventCategory = "anniversary" | "birthday" | "memorial" | "custom";
 export type ViewMode = "year" | "month" | "week" | "schedule";
+// "unspecified" follows the system setting
+export type Appearance = "unspecified" | "light" | "dark";
 
 export interface CalendarEvent {
   id: number;

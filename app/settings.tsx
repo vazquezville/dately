@@ -1,5 +1,15 @@
 import { useState, useEffect } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, Alert } from "react-native";
+import {
+  Appearance as NativeAppearance,
+  View,
+  Text,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Alert,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import * as DocumentPicker from "expo-document-picker";
@@ -11,9 +21,19 @@ import {
   getNotifyTime,
   setNotifyTime,
   getAllEvents,
+  getAppearance,
+  setAppearance,
 } from "../db";
 import { rescheduleAllNotifications } from "../notifications";
-import { colors } from "../constants/theme";
+import { Appearance } from "../types";
+import { fonts, Palette, useStyles, useTheme } from "../constants/theme";
+import { Segmented } from "../components/Segmented";
+
+const appearances: { key: Appearance; label: string }[] = [
+  { key: "unspecified", label: "System" },
+  { key: "light", label: "Light" },
+  { key: "dark", label: "Dark" },
+];
 
 const notificationTimes = [
   { label: "07:00", hour: 7, minute: 0 },
@@ -42,6 +62,10 @@ async function shareFile(content: string, filename: string, mimeType: string) {
 }
 
 export default function SettingsScreen() {
+  const colors = useTheme();
+  const styles = useStyles(makeStyles);
+  const insets = useSafeAreaInsets();
+  const [appearance, setAppearanceState] = useState(getAppearance);
   const [notifyHour, setNotifyHour] = useState(9);
   const [notifyMinute, setNotifyMinute] = useState(0);
 
@@ -50,6 +74,12 @@ export default function SettingsScreen() {
     setNotifyHour(hour);
     setNotifyMinute(minute);
   }, []);
+
+  function handleAppearanceChange(value: Appearance) {
+    setAppearanceState(value);
+    setAppearance(value);
+    NativeAppearance.setColorScheme(value);
+  }
 
   async function handleNotifyTimeChange(hour: number, minute: number) {
     setNotifyHour(hour);
@@ -103,150 +133,176 @@ export default function SettingsScreen() {
     }
   }
 
+  const dataActions = [
+    {
+      title: "Export as JSON",
+      description: "Full data, all fields",
+      icon: "share-outline",
+      onPress: handleExportJSON,
+    },
+    {
+      title: "Export as CSV",
+      description: "Compatible with spreadsheets",
+      icon: "share-outline",
+      onPress: handleExportCSV,
+    },
+    {
+      title: "Import from JSON or CSV",
+      description: "Merges with existing events",
+      icon: "download-outline",
+      onPress: handleImport,
+    },
+  ] as const;
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.sectionTitle}>Notifications</Text>
-      <View style={styles.card}>
-        <View style={styles.item}>
-          <Text style={styles.itemTitle}>Daily reminder time</Text>
-        </View>
-        <View style={styles.divider} />
-        <View style={styles.presetRow}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: insets.bottom + 24 },
+      ]}
+    >
+      <View style={styles.section}>
+        <Text style={styles.heading}>Appearance</Text>
+        <Segmented
+          options={appearances}
+          value={appearance}
+          onChange={handleAppearanceChange}
+        />
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.heading}>Daily reminder time</Text>
+        <View style={styles.times}>
           {notificationTimes.map((p) => {
             const active = p.hour === notifyHour && p.minute === notifyMinute;
             return (
-              <TouchableOpacity
+              <Pressable
                 key={p.label}
-                style={[styles.presetChip, active && styles.presetChipActive]}
+                style={[styles.time, active && styles.timeActive]}
                 onPress={() => handleNotifyTimeChange(p.hour, p.minute)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
               >
                 <Text
-                  style={[
-                    styles.presetChipText,
-                    active && styles.presetChipTextActive,
-                  ]}
+                  style={[styles.timeText, active && styles.timeTextActive]}
                 >
                   {p.label}
                 </Text>
-              </TouchableOpacity>
+              </Pressable>
             );
           })}
         </View>
       </View>
 
-      <Text style={styles.sectionTitle}>Export</Text>
-      <View style={styles.card}>
-        <TouchableOpacity style={styles.item} onPress={handleExportJSON}>
-          <View>
-            <Text style={styles.itemTitle}>Export as JSON</Text>
-            <Text style={styles.itemDesc}>Full data, all fields</Text>
-          </View>
-          <Text style={styles.chevron}>›</Text>
-        </TouchableOpacity>
-
-        <View style={styles.divider} />
-
-        <TouchableOpacity style={styles.item} onPress={handleExportCSV}>
-          <View>
-            <Text style={styles.itemTitle}>Export as CSV</Text>
-            <Text style={styles.itemDesc}>Compatible with spreadsheets</Text>
-          </View>
-          <Text style={styles.chevron}>›</Text>
-        </TouchableOpacity>
-      </View>
-
-      <Text style={styles.sectionTitle}>Import</Text>
-      <View style={styles.card}>
-        <TouchableOpacity style={styles.item} onPress={handleImport}>
-          <View>
-            <Text style={styles.itemTitle}>Import from JSON or CSV</Text>
-            <Text style={styles.itemDesc}>Merges with existing events</Text>
-          </View>
-          <Text style={styles.chevron}>›</Text>
-        </TouchableOpacity>
+      <View style={styles.section}>
+        <Text style={styles.heading}>Your data</Text>
+        <View style={styles.card}>
+          {dataActions.map((action, i) => (
+            <Pressable
+              key={action.title}
+              style={({ pressed }) => [
+                styles.item,
+                i > 0 && styles.divider,
+                pressed && styles.pressed,
+              ]}
+              onPress={action.onPress}
+              accessibilityRole="button"
+            >
+              <View style={styles.itemText}>
+                <Text style={styles.itemTitle}>{action.title}</Text>
+                <Text style={styles.itemDesc}>{action.description}</Text>
+              </View>
+              <Ionicons name={action.icon} size={22} color={colors.text} />
+            </Pressable>
+          ))}
+        </View>
       </View>
 
       <Text style={styles.footer}>Week starts on Monday</Text>
-    </View>
+    </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-    padding: 16,
-    gap: 8,
-  },
-  sectionTitle: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: "600",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 0,
-    marginLeft: 4,
-    marginTop: 8,
-  },
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: 10,
-    overflow: "hidden",
-  },
-  item: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: 16,
-  },
-  itemTitle: {
-    color: colors.text,
-    fontSize: 16,
-  },
-  itemDesc: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    marginTop: 2,
-  },
-  chevron: {
-    color: colors.textSecondary,
-    fontSize: 22,
-  },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.border,
-    marginLeft: 16,
-  },
-  presetRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    padding: 12,
-  },
-  presetChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  presetChipActive: {
-    borderColor: colors.accent,
-    backgroundColor: colors.accent,
-  },
-  presetChipText: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    fontWeight: "500",
-  },
-  presetChipTextActive: {
-    color: "#fff",
-  },
-  footer: {
-    color: colors.textMuted,
-    fontSize: 13,
-    textAlign: "center",
-    marginTop: 8,
-  },
-});
+const makeStyles = (colors: Palette) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.bg,
+    },
+    content: {
+      padding: 18,
+      gap: 28,
+    },
+    section: {
+      gap: 10,
+    },
+    heading: {
+      color: colors.text,
+      fontFamily: fonts.serif,
+      fontSize: 18,
+    },
+    times: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    time: {
+      flexBasis: "30%",
+      flexGrow: 1,
+      alignItems: "center",
+      paddingVertical: 12,
+      borderRadius: 14,
+      backgroundColor: colors.sheet,
+    },
+    timeActive: {
+      backgroundColor: colors.selected,
+    },
+    timeText: {
+      color: colors.text,
+      fontFamily: fonts.sansSemibold,
+      fontSize: 17,
+    },
+    timeTextActive: {
+      color: colors.onSelected,
+      fontFamily: fonts.sansBold,
+    },
+    card: {
+      backgroundColor: colors.sheet,
+      borderRadius: 18,
+      overflow: "hidden",
+    },
+    item: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      padding: 16,
+    },
+    divider: {
+      borderTopWidth: 1,
+      borderTopColor: colors.line,
+    },
+    pressed: {
+      opacity: 0.6,
+    },
+    itemText: {
+      flex: 1,
+      gap: 2,
+    },
+    itemTitle: {
+      color: colors.text,
+      fontFamily: fonts.sansSemibold,
+      fontSize: 17,
+    },
+    itemDesc: {
+      color: colors.textDim,
+      fontFamily: fonts.sans,
+      fontSize: 14,
+    },
+    footer: {
+      color: colors.textDim,
+      fontFamily: fonts.sans,
+      fontSize: 14,
+      textAlign: "center",
+    },
+  });

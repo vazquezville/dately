@@ -1,13 +1,18 @@
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-} from "react-native";
+import { View, Text, Pressable, StyleSheet, ScrollView } from "react-native";
+import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CalendarEvent } from "../types";
-import { CATEGORIES } from "../constants/categories";
-import { colors } from "../constants/theme";
+import { getCategory } from "../constants/categories";
+import {
+  fonts,
+  onCategory,
+  Palette,
+  useStyles,
+  useTheme,
+} from "../constants/theme";
+import { addDays, toDateStr, WEEKDAYS } from "../utils/date";
+import { describeEvent } from "../utils/events";
 
 interface Props {
   weekStart: Date;
@@ -16,26 +21,17 @@ interface Props {
   onDayPress: (date: string) => void;
 }
 
-const weekDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-const today = new Date();
-const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-
-function dateToStr(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 export function WeekView({
   weekStart,
   events,
   selectedDate,
   onDayPress,
 }: Props) {
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(weekStart);
-    d.setDate(d.getDate() + i);
-    return d;
-  });
+  const router = useRouter();
+  const colors = useTheme();
+  const styles = useStyles(makeStyles);
+  const insets = useSafeAreaInsets();
+  const todayStr = toDateStr(new Date());
 
   const eventMap: Record<string, CalendarEvent[]> = {};
   for (const e of events) {
@@ -45,179 +41,167 @@ export function WeekView({
 
   return (
     <ScrollView
-      contentContainerStyle={styles.scroll}
+      style={styles.sheet}
+      contentContainerStyle={[
+        styles.content,
+        { paddingBottom: insets.bottom + 8 },
+      ]}
       showsVerticalScrollIndicator={false}
     >
-      <View style={styles.row}>
-        {days.map((day, i) => {
-          const dateStr = dateToStr(day);
-          const isToday = dateStr === todayStr;
-          const isSelected = dateStr === selectedDate && !isToday;
-          const isWeekend = i >= 5;
-          const dayEvents = eventMap[dateStr] ?? [];
+      {WEEKDAYS.map((weekday, i) => {
+        const day = addDays(weekStart, i);
+        const dateStr = toDateStr(day);
+        const isToday = dateStr === todayStr;
+        const isSelected = dateStr === selectedDate && !isToday;
 
-          return (
-            <TouchableOpacity
-              key={dateStr}
-              style={styles.column}
-              onPress={() => onDayPress(dateStr)}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.dayLabel, isWeekend && styles.weekendLabel]}>
-                {weekDays[i]}
+        return (
+          <Pressable
+            key={dateStr}
+            style={[styles.row, i > 0 && styles.divider]}
+            onPress={() => onDayPress(dateStr)}
+          >
+            <View style={styles.dayColumn}>
+              <Text style={[styles.weekday, i >= 5 && styles.weekend]}>
+                {weekday}
               </Text>
               <View
                 style={[
-                  styles.dayCircle,
-                  isToday && styles.todayCircle,
-                  isSelected && styles.selectedCircle,
+                  styles.circle,
+                  isToday && styles.today,
+                  isSelected && styles.selected,
                 ]}
               >
                 <Text
                   style={[
-                    styles.dayNumber,
-                    isWeekend &&
-                      !isToday &&
-                      !isSelected &&
-                      styles.weekendNumber,
-                    isToday && styles.todayNumber,
-                    isSelected && styles.selectedNumber,
+                    styles.number,
+                    i >= 5 && styles.weekend,
+                    isToday && styles.numberToday,
                   ]}
                 >
                   {day.getDate()}
                 </Text>
               </View>
-              <View style={styles.events}>
-                {dayEvents.slice(0, 4).map((e) => {
-                  const cat = CATEGORIES[e.category as keyof typeof CATEGORIES];
-                  return (
-                    <View
-                      key={`${e.id}-${e.date}`}
-                      style={[
-                        styles.chip,
-                        {
-                          backgroundColor: (cat?.color ?? colors.accent) + "30",
-                        },
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.chipDot,
-                          { backgroundColor: cat?.color ?? colors.accent },
-                        ]}
-                      />
-                      <Text
-                        style={[
-                          styles.chipText,
-                          { color: cat?.color ?? colors.text },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {e.title}
-                      </Text>
-                    </View>
-                  );
-                })}
-                {dayEvents.length > 4 && (
-                  <Text style={styles.more}>+{dayEvents.length - 4}</Text>
-                )}
-              </View>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+            </View>
+
+            <View style={styles.events}>
+              {(eventMap[dateStr] ?? []).map((event) => (
+                <Pressable
+                  key={event.id}
+                  style={[
+                    styles.chip,
+                    { backgroundColor: getCategory(event.category).color },
+                  ]}
+                  onPress={() => router.push(`/event/${event.id}`)}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.chipTitle}>{event.title}</Text>
+                  <Text style={styles.chipMeta}>
+                    {describeEvent(event, day.getFullYear())}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <Pressable
+              style={styles.add}
+              onPress={() => router.push(`/event/new?date=${dateStr}`)}
+              accessibilityRole="button"
+              accessibilityLabel={`Add event on ${weekday} ${day.getDate()}`}
+            >
+              <Ionicons name="add" size={22} color={colors.textDim} />
+            </Pressable>
+          </Pressable>
+        );
+      })}
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  scroll: {
-    flexGrow: 1,
-  },
-  row: {
-    flexDirection: "row",
-    paddingHorizontal: 8,
-    paddingTop: 4,
-  },
-  column: {
-    flex: 1,
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 1,
-  },
-  dayLabel: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    fontWeight: "600",
-  },
-  weekendLabel: {
-    color: colors.weekend,
-  },
-  dayCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  todayCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: colors.accent,
-    shadowColor: colors.accent,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
-    shadowRadius: 6,
-    elevation: 6,
-  },
-  dayNumber: {
-    color: colors.text,
-    fontSize: 15,
-  },
-  weekendNumber: {
-    color: colors.weekend,
-  },
-  todayNumber: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "800",
-  },
-  selectedCircle: {
-    borderWidth: 1.5,
-    borderColor: colors.accent,
-  },
-  selectedNumber: {
-    color: colors.accent,
-    fontWeight: "600",
-  },
-  events: {
-    width: "100%",
-    gap: 3,
-  },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 4,
-    paddingHorizontal: 4,
-    paddingVertical: 3,
-    gap: 3,
-  },
-  chipDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    flexShrink: 0,
-  },
-  chipText: {
-    fontSize: 9,
-    fontWeight: "500",
-    flex: 1,
-  },
-  more: {
-    color: colors.textMuted,
-    fontSize: 9,
-    textAlign: "center",
-    marginTop: 1,
-  },
-});
+const makeStyles = (colors: Palette) =>
+  StyleSheet.create({
+    sheet: {
+      flex: 1,
+      backgroundColor: colors.sheet,
+      borderTopLeftRadius: 26,
+      borderTopRightRadius: 26,
+    },
+    content: {
+      flexGrow: 1,
+      paddingTop: 6,
+      paddingLeft: 12,
+      paddingRight: 6,
+    },
+    row: {
+      flexGrow: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      minHeight: 72,
+      paddingVertical: 6,
+    },
+    divider: {
+      borderTopWidth: 1,
+      borderTopColor: colors.line,
+    },
+    dayColumn: {
+      width: 48,
+      alignItems: "center",
+    },
+    weekday: {
+      color: colors.textDim,
+      fontFamily: fonts.sansSemibold,
+      fontSize: 13,
+    },
+    weekend: {
+      color: colors.accentText,
+    },
+    circle: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      borderWidth: 2,
+      borderColor: "transparent",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    today: {
+      backgroundColor: colors.accent,
+      borderColor: colors.accent,
+    },
+    selected: {
+      borderColor: colors.selected,
+    },
+    number: {
+      color: colors.text,
+      fontFamily: fonts.serif,
+      fontSize: 20,
+    },
+    numberToday: {
+      color: colors.onAccent,
+    },
+    events: {
+      flex: 1,
+      gap: 4,
+    },
+    chip: {
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+    },
+    chipTitle: {
+      color: onCategory,
+      fontFamily: fonts.sansSemibold,
+      fontSize: 15,
+    },
+    chipMeta: {
+      color: onCategory,
+      fontFamily: fonts.sans,
+      fontSize: 13,
+    },
+    add: {
+      width: 40,
+      height: 44,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+  });

@@ -19,11 +19,14 @@ Dately is a private, offline-first calendar app that lives on my phone and nowhe
 ## What it does
 
 - Month, week, year, and schedule views — swipe between months, tap between modes
+- Days with events are painted in their category color, so the month reads at a glance
 - Add events with a title, category, optional note, and a yearly repeat toggle
 - **Start year** field: set the year an event first occurred and the app computes the count automatically, "32nd birthday", "5th anniversary"
 - Daily push notifications at a configurable time so you never miss an important date
-- Split view: calendar on top, day detail panel on the bottom, no extra taps to see what's on a day
+- Split month view: calendar on top, day detail panel on the bottom, no extra taps to see what's on a day
+- **Week view**: one row per day with the full event titles
 - **Schedule view**: a full chronological list of all events grouped by month, with category color, title, day, and year count at a glance
+- Light and dark themes, following the system or picked in Settings
 - Export and import events as JSON or CSV
 - Fully offline, everything is stored locally with SQLite, nothing leaves the device
 
@@ -35,13 +38,13 @@ Dately is a private, offline-first calendar app that lives on my phone and nowhe
 - [expo-notifications](https://docs.expo.dev/versions/latest/sdk/notifications/) scheduled local push notifications
 - React Native 0.83 with the New Architecture enabled
 - TypeScript throughout
-- Dark theme by default, because it's a personal app and I said so
+- Source Serif 4, Source Sans 3 and a palette borrowed from tear-off wall calendars
 
 ## Run locally
 
 ```bash
-npm install
-npx expo start
+pnpm install
+pnpm start
 ```
 
 Scan the QR code with the Expo Go app on Android.
@@ -51,7 +54,7 @@ Scan the QR code with the Expo Go app on Android.
 Requires Android Studio and the Android SDK installed locally.
 
 ```bash
-npm run build:android
+pnpm build:android
 # output → android/app/build/outputs/apk/release/app-release.apk
 ```
 

@@ -1,46 +1,26 @@
 import { useState, useCallback, useEffect } from "react";
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  FlatList,
-  StyleSheet,
-  Alert,
-} from "react-native";
+import { View, Text, Pressable, FlatList, StyleSheet } from "react-native";
 import { useRouter, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { getEventsForDate, deleteEvent } from "../db";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { getEventsForDate } from "../db";
 import { CalendarEvent } from "../types";
-import { CATEGORIES } from "../constants/categories";
-import { colors } from "../constants/theme";
-import { cancelEventNotification, ordinal } from "../notifications";
+import { getCategory } from "../constants/categories";
+import { fonts, Palette, useStyles, useTheme } from "../constants/theme";
+import { MONTHS, parseDateStr, toDateStr } from "../utils/date";
+import { confirmDelete, getYearCount } from "../utils/events";
+import { EventRow } from "./EventRow";
 
 interface Props {
   date: string; // YYYY-MM-DD
+  onChange: () => void;
 }
 
-function formatDate(dateStr: string): string {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
-}
-
-function eventMeta(item: CalendarEvent, displayDate: string): string {
-  const cat = CATEGORIES[item.category as keyof typeof CATEGORIES];
-  const label = cat?.label ?? item.category;
-  if (item.startYear != null) {
-    const displayYear = parseInt(displayDate.slice(0, 4), 10);
-    const count = displayYear - item.startYear;
-    if (count > 0) return `${label}  ·  ${ordinal(count)} year`;
-  }
-  return item.recurring ? `${label}  ·  Yearly` : label;
-}
-
-export function DayPanel({ date }: Props) {
+export function DayPanel({ date, onChange }: Props) {
   const router = useRouter();
+  const colors = useTheme();
+  const styles = useStyles(makeStyles);
+  const insets = useSafeAreaInsets();
   const [events, setEvents] = useState<CalendarEvent[]>([]);
 
   const loadEvents = useCallback(() => {
@@ -55,136 +35,120 @@ export function DayPanel({ date }: Props) {
   }, [loadEvents]);
 
   function handleDelete(id: number) {
-    Alert.alert("Delete event", "This action cannot be undone.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: () => {
-          deleteEvent(id);
-          cancelEventNotification(id).catch(() => {});
-          loadEvents();
-        },
-      },
-    ]);
+    confirmDelete(id, () => {
+      loadEvents();
+      onChange();
+    });
   }
+
+  const day = parseDateStr(date);
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.dateText}>{formatDate(date)}</Text>
-        <TouchableOpacity
+        <Text style={styles.number}>{day.getDate()}</Text>
+        <View style={styles.when}>
+          <Text style={styles.weekday}>
+            {day.toLocaleDateString("en-US", { weekday: "long" })}
+          </Text>
+          <Text style={styles.month}>
+            {date === toDateStr(new Date()) ? "Today" : MONTHS[day.getMonth()]}
+          </Text>
+        </View>
+        <Pressable
           onPress={() => router.push(`/event/new?date=${date}`)}
-          style={styles.addBtn}
+          style={({ pressed }) => [styles.add, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Add event"
         >
-          <Ionicons name="add-circle-outline" size={24} color={colors.accent} />
-        </TouchableOpacity>
+          <Ionicons name="add" size={28} color={colors.onAccent} />
+        </Pressable>
       </View>
 
-      {events.length === 0 ? (
-        <View style={styles.empty}>
-          <Text style={styles.emptyText}>No events</Text>
-        </View>
-      ) : (
-        <FlatList
-          data={events}
-          keyExtractor={(item) => `${item.id}-${item.date}`}
-          contentContainerStyle={styles.list}
-          showsVerticalScrollIndicator={false}
-          renderItem={({ item }) => {
-            const cat = CATEGORIES[item.category as keyof typeof CATEGORIES];
-            return (
-              <TouchableOpacity
-                style={styles.card}
-                onPress={() => router.push(`/event/${item.id}`)}
-                activeOpacity={0.75}
-              >
-                <View
-                  style={[
-                    styles.bar,
-                    { backgroundColor: cat?.color ?? colors.accent },
-                  ]}
-                />
-                <View style={styles.cardContent}>
-                  <Text style={styles.cardTitle}>{item.title}</Text>
-                  <Text style={styles.cardMeta}>{eventMeta(item, date)}</Text>
-                </View>
-                <TouchableOpacity
-                  onPress={() => handleDelete(item.id)}
-                  style={styles.deleteBtn}
-                >
-                  <Ionicons name="close" size={16} color={colors.textMuted} />
-                </TouchableOpacity>
-              </TouchableOpacity>
-            );
-          }}
-        />
-      )}
+      <FlatList
+        data={events}
+        keyExtractor={(item) => `${item.id}-${item.date}`}
+        contentContainerStyle={[
+          styles.list,
+          { paddingBottom: insets.bottom + 12 },
+        ]}
+        showsVerticalScrollIndicator={false}
+        ListEmptyComponent={
+          <Text style={styles.empty}>
+            Nothing on this day. Tap + to add an event.
+          </Text>
+        }
+        renderItem={({ item }) => (
+          <EventRow
+            event={item}
+            meta={
+              item.recurring && item.startYear == null
+                ? `${getCategory(item.category).label}, every year`
+                : getCategory(item.category).label
+            }
+            count={getYearCount(item, day.getFullYear())}
+            onPress={() => router.push(`/event/${item.id}`)}
+            onDelete={() => handleDelete(item.id)}
+          />
+        )}
+      />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    backgroundColor: colors.bg,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  dateText: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: "600",
-  },
-  addBtn: {
-    padding: 2,
-  },
-  empty: {
-    paddingVertical: 20,
-    alignItems: "center",
-  },
-  emptyText: {
-    color: colors.textMuted,
-    fontSize: 14,
-  },
-  list: {
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    gap: 8,
-  },
-  card: {
-    flexDirection: "row",
-    backgroundColor: colors.card,
-    borderRadius: 8,
-    overflow: "hidden",
-  },
-  bar: {
-    width: 4,
-  },
-  cardContent: {
-    flex: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 2,
-  },
-  cardTitle: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  cardMeta: {
-    color: colors.textSecondary,
-    fontSize: 12,
-  },
-  deleteBtn: {
-    paddingHorizontal: 12,
-    justifyContent: "center",
-  },
-});
+const makeStyles = (colors: Palette) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.sheet,
+      borderTopLeftRadius: 26,
+      borderTopRightRadius: 26,
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingHorizontal: 18,
+      paddingTop: 10,
+      paddingBottom: 4,
+    },
+    number: {
+      color: colors.text,
+      fontFamily: fonts.serif,
+      fontSize: 48,
+    },
+    when: {
+      flex: 1,
+    },
+    weekday: {
+      color: colors.text,
+      fontFamily: fonts.serif,
+      fontSize: 18,
+    },
+    month: {
+      color: colors.textDim,
+      fontFamily: fonts.sans,
+      fontSize: 15,
+    },
+    add: {
+      width: 48,
+      height: 48,
+      borderRadius: 16,
+      backgroundColor: colors.accent,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    pressed: {
+      opacity: 0.7,
+    },
+    list: {
+      paddingLeft: 18,
+      paddingRight: 10,
+    },
+    empty: {
+      color: colors.textDim,
+      fontFamily: fonts.sans,
+      fontSize: 15,
+      paddingTop: 8,
+    },
+  });

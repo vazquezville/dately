@@ -1,13 +1,16 @@
 import {
   View,
   Text,
-  TouchableOpacity,
+  Pressable,
   StyleSheet,
   ScrollView,
-  Dimensions,
+  useWindowDimensions,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CalendarEvent } from "../types";
-import { colors } from "../constants/theme";
+import { getCategory } from "../constants/categories";
+import { fonts, onCategory, Palette, useStyles } from "../constants/theme";
+import { getMonthRows, MONTHS, toDateStr } from "../utils/date";
 
 interface Props {
   year: number;
@@ -15,215 +18,173 @@ interface Props {
   onMonthPress: (month: number) => void;
 }
 
-const months = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
-const today = new Date();
-const todayYear = today.getFullYear();
-const todayMonth = today.getMonth() + 1;
-const todayDay = today.getDate();
-
-const screenWidth = Dimensions.get("window").width;
-const cellWidth = (screenWidth - 48) / 3; // 3 columns, 16px padding each side + gaps
-
-function getMonthStartOffset(year: number, month: number): number {
-  return (new Date(year, month - 1, 1).getDay() + 6) % 7;
-}
-
-function getDaysInMonth(year: number, month: number): number {
-  return new Date(year, month, 0).getDate();
-}
+const SCREEN_PADDING = 12;
+const GAP = 8;
+const CARD_PADDING = 6;
 
 function MiniMonth({
   year,
   month,
   eventDays,
+  width,
   onPress,
 }: {
   year: number;
   month: number;
-  eventDays: Set<number>;
+  eventDays: Map<number, string>;
+  width: number;
   onPress: () => void;
 }) {
-  const offset = getMonthStartOffset(year, month);
-  const daysInMonth = getDaysInMonth(year, month);
-  const isCurrentMonth = year === todayYear && month === todayMonth;
-
-  const cells: (number | null)[] = [
-    ...Array(offset).fill(null),
-    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
-  ];
-  while (cells.length % 7 !== 0) cells.push(null);
-
-  const rows: (number | null)[][] = [];
-  for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
+  const styles = useStyles(makeStyles);
+  const todayStr = toDateStr(new Date());
+  const monthPrefix = `${year}-${String(month).padStart(2, "0")}`;
+  const isCurrentMonth = todayStr.startsWith(monthPrefix);
+  const todayDay = isCurrentMonth ? Number(todayStr.slice(8)) : null;
+  const size = Math.floor((width - CARD_PADDING * 2) / 7);
 
   return (
-    <TouchableOpacity
-      style={styles.miniMonth}
+    <Pressable
+      style={({ pressed }) => [
+        styles.card,
+        { width },
+        pressed && styles.pressed,
+      ]}
       onPress={onPress}
-      activeOpacity={0.75}
+      accessibilityRole="button"
+      accessibilityLabel={`${MONTHS[month - 1]} ${year}`}
     >
-      <Text
-        style={[styles.monthName, isCurrentMonth && styles.monthNameActive]}
-      >
-        {months[month - 1]}
+      <Text style={[styles.name, isCurrentMonth && styles.nameCurrent]}>
+        {MONTHS[month - 1]}
       </Text>
-      <View style={styles.miniGrid}>
-        {rows.map((row, ri) => (
-          <View key={ri} style={styles.miniRow}>
-            {row.map((day, ci) => {
-              if (day === null)
-                return <View key={ci} style={styles.miniCell} />;
-              const isToday = isCurrentMonth && day === todayDay;
-              const hasEvent = eventDays.has(day);
-              const isWeekend = ci >= 5;
-              return (
-                <View key={ci} style={styles.miniCell}>
-                  <View
-                    style={[
-                      styles.miniCircle,
-                      isToday && styles.miniTodayCircle,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.miniDay,
-                        isWeekend && !isToday && styles.miniWeekend,
-                        isToday && styles.miniTodayDay,
-                      ]}
-                    >
-                      {day}
-                    </Text>
-                  </View>
-                  {hasEvent && !isToday && <View style={styles.miniDot} />}
-                </View>
-              );
-            })}
-          </View>
-        ))}
-      </View>
-    </TouchableOpacity>
+      {getMonthRows(year, month).map((row, ri) => (
+        <View key={ri} style={styles.week}>
+          {row.map((day, ci) => {
+            const category = day != null ? eventDays.get(day) : undefined;
+            const isToday = day != null && day === todayDay;
+            return (
+              <View
+                key={ci}
+                style={[
+                  { width: size, height: size + 2 },
+                  styles.cell,
+                  category != null && {
+                    backgroundColor: getCategory(category).color,
+                  },
+                  isToday && styles.today,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.day,
+                    ci >= 5 && styles.weekend,
+                    category != null && styles.dayFilled,
+                    isToday && styles.dayToday,
+                  ]}
+                  allowFontScaling={false}
+                >
+                  {day}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      ))}
+    </Pressable>
   );
 }
 
 export function YearView({ year, events, onMonthPress }: Props) {
-  // Build a map: month (1-12) -> set of days with events
-  const monthEventDays: Record<number, Set<number>> = {};
-  for (const e of events) {
-    const m = parseInt(e.date.slice(5, 7));
-    const d = parseInt(e.date.slice(8, 10));
-    if (!monthEventDays[m]) monthEventDays[m] = new Set();
-    monthEventDays[m].add(d);
-  }
+  const styles = useStyles(makeStyles);
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  // Floored so rounding never pushes the third card to the next line
+  const cardWidth = Math.floor((width - SCREEN_PADDING * 2 - GAP * 2) / 3);
 
-  const rows = [
-    [1, 2, 3],
-    [4, 5, 6],
-    [7, 8, 9],
-    [10, 11, 12],
-  ];
+  // month (1-12) → day → category of its first event
+  const monthEventDays: Record<number, Map<number, string>> = {};
+  for (const e of events) {
+    const m = parseInt(e.date.slice(5, 7), 10);
+    const d = parseInt(e.date.slice(8, 10), 10);
+    if (!monthEventDays[m]) monthEventDays[m] = new Map();
+    if (!monthEventDays[m].has(d)) monthEventDays[m].set(d, e.category);
+  }
 
   return (
     <ScrollView
-      contentContainerStyle={styles.container}
+      contentContainerStyle={[
+        styles.grid,
+        { paddingBottom: insets.bottom + 12 },
+      ]}
       showsVerticalScrollIndicator={false}
     >
-      {rows.map((row, ri) => (
-        <View key={ri} style={styles.row}>
-          {row.map((month) => (
-            <MiniMonth
-              key={month}
-              year={year}
-              month={month}
-              eventDays={monthEventDays[month] ?? new Set()}
-              onPress={() => onMonthPress(month)}
-            />
-          ))}
-        </View>
+      {MONTHS.map((name, i) => (
+        <MiniMonth
+          key={name}
+          year={year}
+          month={i + 1}
+          eventDays={monthEventDays[i + 1] ?? new Map()}
+          width={cardWidth}
+          onPress={() => onMonthPress(i + 1)}
+        />
       ))}
     </ScrollView>
   );
 }
 
-const dayCell = Math.floor((cellWidth - 8) / 7);
-
-const styles = StyleSheet.create({
-  container: {
-    padding: 12,
-    gap: 12,
-  },
-  row: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  miniMonth: {
-    width: cellWidth,
-    backgroundColor: colors.card,
-    borderRadius: 10,
-    padding: 8,
-    gap: 4,
-  },
-  monthName: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    fontWeight: "600",
-    marginBottom: 2,
-  },
-  monthNameActive: {
-    color: colors.accent,
-  },
-  miniGrid: {
-    gap: 1,
-  },
-  miniRow: {
-    flexDirection: "row",
-  },
-  miniCell: {
-    width: dayCell,
-    height: dayCell + 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  miniCircle: {
-    width: dayCell - 1,
-    height: dayCell - 1,
-    borderRadius: (dayCell - 1) / 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  miniTodayCircle: {
-    backgroundColor: colors.accent,
-  },
-  miniDay: {
-    color: colors.textSecondary,
-    fontSize: 8,
-  },
-  miniWeekend: {
-    color: colors.weekend,
-  },
-  miniTodayDay: {
-    color: "#fff",
-    fontWeight: "700",
-  },
-  miniDot: {
-    position: "absolute",
-    bottom: 0,
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: colors.accent,
-  },
-});
+const makeStyles = (colors: Palette) =>
+  StyleSheet.create({
+    grid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      paddingHorizontal: SCREEN_PADDING,
+      gap: GAP,
+    },
+    card: {
+      backgroundColor: colors.sheet,
+      borderRadius: 14,
+      padding: CARD_PADDING,
+    },
+    pressed: {
+      opacity: 0.7,
+    },
+    name: {
+      color: colors.text,
+      fontFamily: fonts.serif,
+      fontSize: 13,
+      marginBottom: 4,
+      marginLeft: 2,
+    },
+    nameCurrent: {
+      color: colors.accentText,
+    },
+    week: {
+      flexDirection: "row",
+      alignSelf: "center",
+    },
+    cell: {
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: 4,
+      overflow: "hidden",
+    },
+    today: {
+      backgroundColor: colors.accent,
+      borderRadius: 8,
+    },
+    day: {
+      color: colors.textDim,
+      fontFamily: fonts.sansSemibold,
+      fontSize: 9,
+    },
+    weekend: {
+      color: colors.accentText,
+    },
+    dayFilled: {
+      color: onCategory,
+      fontFamily: fonts.sansBold,
+    },
+    dayToday: {
+      color: colors.onAccent,
+      fontFamily: fonts.sansBold,
+    },
+  });

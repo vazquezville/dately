@@ -1,5 +1,5 @@
 import * as SQLite from "expo-sqlite";
-import { CalendarEvent, EventCategory } from "../types";
+import { Appearance, CalendarEvent, EventCategory } from "../types";
 
 const db = SQLite.openDatabaseSync("dately.db");
 
@@ -162,6 +162,23 @@ export function setNotifyTime(hour: number, minute: number): void {
   db.runSync("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", [
     "notifyTime",
     `${hour}:${minute}`,
+  ]);
+}
+
+export function getAppearance(): Appearance {
+  const row = db.getFirstSync<{ value: string }>(
+    "SELECT value FROM settings WHERE key = ?",
+    ["appearance"],
+  );
+  return row?.value === "light" || row?.value === "dark"
+    ? row.value
+    : "unspecified";
+}
+
+export function setAppearance(appearance: Appearance): void {
+  db.runSync("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", [
+    "appearance",
+    appearance,
   ]);
 }
 

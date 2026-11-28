@@ -1,8 +1,10 @@
 import { Link, Stack } from "expo-router";
 import { View, Text, StyleSheet } from "react-native";
-import { colors } from "../constants/theme";
+import { fonts, Palette, useStyles } from "../constants/theme";
 
 export default function NotFoundScreen() {
+  const styles = useStyles(makeStyles);
+
   return (
     <>
       <Stack.Screen options={{ title: "Not found" }} />
@@ -16,20 +18,23 @@ export default function NotFoundScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.bg,
-  },
-  text: {
-    color: colors.textSecondary,
-    fontSize: 16,
-    marginBottom: 16,
-  },
-  link: {
-    color: colors.accent,
-    fontSize: 16,
-  },
-});
+const makeStyles = (colors: Palette) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.bg,
+    },
+    text: {
+      color: colors.textDim,
+      fontFamily: fonts.sans,
+      fontSize: 17,
+      marginBottom: 16,
+    },
+    link: {
+      color: colors.accentText,
+      fontFamily: fonts.sansBold,
+      fontSize: 17,
+    },
+  });
