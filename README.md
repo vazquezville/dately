@@ -9,11 +9,11 @@ Dately is a private, offline-first calendar app that lives on my phone and nowhe
 ## Screenshots
 
 <p align="center">
-  <img src="https://gabrielvazquez.com/git-screen/dately01.jpg" width="18%" />
-  <img src="https://gabrielvazquez.com/git-screen/dately02.jpg" width="18%" />
-  <img src="https://gabrielvazquez.com/git-screen/dately03.jpg" width="18%" />
-  <img src="https://gabrielvazquez.com/git-screen/dately04.jpg" width="18%" />
-  <img src="https://gabrielvazquez.com/git-screen/dately05.jpg" width="18%" />
+  <img src="screenshots/dately01.jpg" width="18%" />
+  <img src="screenshots/dately02.jpg" width="18%" />
+  <img src="screenshots/dately03.jpg" width="18%" />
+  <img src="screenshots/dately04.jpg" width="18%" />
+  <img src="screenshots/dately05.jpg" width="18%" />
 </p>
 
 ## What it does
