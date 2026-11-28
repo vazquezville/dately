@@ -1,5 +1,6 @@
 import * as SQLite from "expo-sqlite";
 import { Appearance, CalendarEvent, EventCategory } from "../types";
+import { parseStartYear } from "../utils/date";
 
 const db = SQLite.openDatabaseSync("dately.db");
 
@@ -193,7 +194,7 @@ export function exportAllEventsCSV(): string {
   const all = db.getAllSync<CalendarEvent>(
     "SELECT * FROM events ORDER BY date",
   );
-  const header = "id,title,date,category,note,recurring,createdAt";
+  const header = "id,title,date,category,note,recurring,createdAt,startYear";
   const rows = all.map((e) =>
     [
       e.id,
@@ -203,6 +204,7 @@ export function exportAllEventsCSV(): string {
       `"${(e.note ?? "").replace(/"/g, '""')}"`,
       e.recurring,
       e.createdAt,
+      e.startYear ?? "",
     ].join(","),
   );
   return [header, ...rows].join("\n");
@@ -223,13 +225,14 @@ export function importEventsFromJSON(json: string): {
     }
     try {
       db.runSync(
-        "INSERT INTO events (title, date, category, note, recurring, createdAt) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO events (title, date, category, note, recurring, startYear, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)",
         [
           e.title,
           e.date,
           e.category,
           e.note ?? null,
           e.recurring ?? 0,
+          parseStartYear(e.startYear),
           e.createdAt ?? new Date().toISOString(),
         ],
       );
@@ -245,38 +248,46 @@ export function importEventsFromCSV(csv: string): {
   imported: number;
   skipped: number;
 } {
-  const lines = csv.split("\n").filter((l) => l.trim());
-  if (lines.length < 2) return { imported: 0, skipped: 0 };
+  const [header, ...rows] = parseCSV(csv);
+  if (rows.length === 0) return { imported: 0, skipped: 0 };
 
-  const header = lines[0].split(",");
-  const idx = (name: string) => header.indexOf(name);
+  const idx = (name: string) => header.findIndex((h) => h.trim() === name);
   const titleIdx = idx("title"),
     dateIdx = idx("date");
   const categoryIdx = idx("category"),
     noteIdx = idx("note"),
-    recurringIdx = idx("recurring");
+    recurringIdx = idx("recurring"),
+    startYearIdx = idx("startYear");
 
   if (titleIdx === -1 || dateIdx === -1)
     throw new Error("Missing required columns: title, date");
 
   let imported = 0,
     skipped = 0;
-  for (let i = 1; i < lines.length; i++) {
+  for (const cols of rows) {
     try {
-      const cols = parseCSVLine(lines[i]);
-      const title = unquote(cols[titleIdx]);
+      const title = cols[titleIdx]?.trim();
       const date = cols[dateIdx]?.trim();
       if (!title || !date) {
         skipped++;
         continue;
       }
       const category = cols[categoryIdx]?.trim() || "custom";
-      const note = noteIdx >= 0 ? unquote(cols[noteIdx]) || null : null;
+      const note = cols[noteIdx]?.trim() || null;
       const recurring =
         recurringIdx >= 0 ? parseInt(cols[recurringIdx] ?? "0") : 0;
+      const startYear = parseStartYear(cols[startYearIdx]);
       db.runSync(
-        "INSERT INTO events (title, date, category, note, recurring, createdAt) VALUES (?, ?, ?, ?, ?, ?)",
-        [title, date, category, note, recurring, new Date().toISOString()],
+        "INSERT INTO events (title, date, category, note, recurring, startYear, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [
+          title,
+          date,
+          category,
+          note,
+          recurring,
+          startYear,
+          new Date().toISOString(),
+        ],
       );
       imported++;
     } catch {
@@ -286,25 +297,32 @@ export function importEventsFromCSV(csv: string): {
   return { imported, skipped };
 }
 
-function unquote(s: string | undefined): string {
-  if (!s) return "";
-  return s.trim().replace(/^"|"$/g, "").replace(/""/g, '"');
-}
-
-function parseCSVLine(line: string): string[] {
-  const result: string[] = [];
+// Quoted fields may contain commas, quotes and line breaks
+function parseCSV(csv: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
   let inQuotes = false;
-  let current = "";
-  for (const char of line) {
-    if (char === '"') {
-      inQuotes = !inQuotes;
-    } else if (char === "," && !inQuotes) {
-      result.push(current);
-      current = "";
-    } else {
-      current += char;
+  for (let i = 0; i < csv.length; i++) {
+    const char = csv[i];
+    if (inQuotes) {
+      if (char !== '"') field += char;
+      else if (csv[i + 1] === '"') field += csv[++i];
+      else inQuotes = false;
+    } else if (char === '"' && !field.trim()) {
+      field = "";
+      inQuotes = true;
+    } else if (char === ",") {
+      row.push(field);
+      field = "";
+    } else if (char === "\n") {
+      rows.push([...row, field]);
+      row = [];
+      field = "";
+    } else if (char !== "\r") {
+      field += char;
     }
   }
-  result.push(current);
-  return result;
+  rows.push([...row, field]);
+  return rows.filter((r) => r.some((f) => f.trim()));
 }

@@ -28,7 +28,7 @@ import {
   useTheme,
 } from "../../constants/theme";
 import { scheduleEventNotification } from "../../notifications";
-import { parseDateStr } from "../../utils/date";
+import { parseDateStr, parseStartYear } from "../../utils/date";
 import { confirmDelete } from "../../utils/events";
 
 const categoryKeys = Object.keys(CATEGORIES) as EventCategory[];
@@ -70,11 +70,7 @@ export default function EventScreen() {
       Alert.alert("Title required", "Please enter a title for this event.");
       return;
     }
-    const parsedYear = startYear.trim() ? parseInt(startYear.trim(), 10) : null;
-    const sy =
-      parsedYear && parsedYear > 1000 && parsedYear <= new Date().getFullYear()
-        ? parsedYear
-        : null;
+    const sy = parseStartYear(startYear);
     const { hour, minute } = getNotifyTime();
     if (isNew) {
       const newId = insertEvent(

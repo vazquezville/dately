@@ -77,11 +77,11 @@ export async function scheduleEventNotification(
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.YEARLY,
-        month,
+        // Expo months are 0-11
+        month: month - 1,
         day,
         hour,
         minute,
-        second: 0,
       },
     });
   } else {

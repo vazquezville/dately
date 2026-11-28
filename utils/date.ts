@@ -24,6 +24,12 @@ export function parseDateStr(dateStr: string): Date {
   return new Date(y, m - 1, d);
 }
 
+// Same rule for the event form and imported files
+export function parseStartYear(value: unknown): number | null {
+  const year = parseInt(String(value ?? "").trim(), 10);
+  return year > 1000 && year <= new Date().getFullYear() ? year : null;
+}
+
 export function addDays(date: Date, days: number): Date {
   const result = new Date(date);
   result.setDate(result.getDate() + days);

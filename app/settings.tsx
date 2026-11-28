@@ -124,9 +124,23 @@ export default function SettingsScreen() {
         ? importEventsFromCSV(content)
         : importEventsFromJSON(content);
 
+      // A reminder error must not be reported as a failed import
+      let warning = "";
+      if (imported > 0) {
+        try {
+          await rescheduleAllNotifications(
+            getAllEvents(),
+            notifyHour,
+            notifyMinute,
+          );
+        } catch {
+          warning = " Some reminders could not be scheduled.";
+        }
+      }
+
       Alert.alert(
         "Import complete",
-        `${imported} event${imported !== 1 ? "s" : ""} imported${skipped > 0 ? `, ${skipped} skipped` : ""}.`,
+        `${imported} event${imported !== 1 ? "s" : ""} imported${skipped > 0 ? `, ${skipped} skipped` : ""}.${warning}`,
       );
     } catch (e: any) {
       Alert.alert("Import failed", e?.message ?? "Could not read the file.");
